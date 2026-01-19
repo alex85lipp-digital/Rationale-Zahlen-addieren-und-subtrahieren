@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rationale Zahlen Profi - Trainer</title>
+    
+    <!-- React & Babel -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@500;700&display=swap%27);
+        
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #f1f5f9;
+        }
+        .font-mono { font-family: 'JetBrains+Mono', monospace; }
+        input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        
+        #root { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+        .shake { animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both; }
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-1px, 0, 0); }
+            20%, 80% { transform: translate3d(2px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+            40%, 60% { transform: translate3d(4px, 0, 0); }
+        }
+    </style>
+</head>
+<body>
+    <div id="root">Lade Trainer...</div>
+ 
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+ 
+        const Icon = ({ name, className = "w-5 h-5" }) => {
+            const iconRef = useRef(null);
+ 
+            useEffect(() => {
+                if (window.lucide && iconRef.current) {
+                    window.lucide.createIcons({
+                        attrs: { class: className },
+                        nameAttr: 'data-lucide'
+                    });
+                }
+            }, [name, className]);
+ 
+            return <i ref={iconRef} data-lucide={name} className={className}></i>;
+        };
+ 
+        const RationalNumberTrainer = () => {
+            const [problem, setProblem] = useState({ num1: 0, num2: 0, operator: '+' });
+            const [difficulty, setDifficulty] = useState('integers');
+            const [step, setStep] = useState(0);
+            const [selectedSimplifiedOp, setSelectedSimplifiedOp] = useState(null);
+            const [selectedSign, setSelectedSign] = useState(null);
+            const [selectedCalcMode, setSelectedCalcMode] = useState(null);
+            const [zoomRange, setZoomRange] = useState(40);
+            const [errorCount, setErrorCount] = useState(0);
+            
+            const [inputDigits, setInputDigits] = useState({ hundreds: '', tens: '', ones: '', dec: '', cent: '' });
+            const [feedback, setFeedback] = useState(null);
+ 
+            const splitNum = (n) => {
+                const val = n.toFixed(2);
+                const [int, dec] = val.split('.');
+                const p = int.padStart(3, '0');
+                return {
+                    hundreds: p[0] === '0' ? '' : p[0],
+                    tens: (p[0] === '0' && p[1] === '0') ? '' : p[1],
+                    ones: p[2],
+                    dec: dec[0],
+                    cent: dec[1]
+                };
+            };
+ 
+            const generateProblem = () => {
+                const isDecimal = difficulty === 'decimals';
+                const range = isDecimal ? 20 : 30;
+                
+                const randomNum = () => {
+                    let val;
+                    if (!isDecimal) {
+                        val = Math.floor(Math.random() * (range * 2 + 1)) - range;
+                    } else {
+                        val = parseFloat(((Math.random() * range * 2) - range).toFixed(1));
+                    }
+                    return val === 0 ? (Math.random() > 0.5 ? 2 : -2) : val;
+                };
+ 
+                const n1 = randomNum();
+                let n2 = randomNum();
+                const ops = ['+', '-'];
+                const op = ops[Math.floor(Math.random() * ops.length)];
+ 
+                setProblem({ num1: n1, num2: n2, operator: op });
+                setStep(0);
+                setErrorCount(0);
+                setSelectedSimplifiedOp(null);
+                setSelectedSign(null);
+                setSelectedCalcMode(null);
+                setInputDigits({ hundreds: '', tens: '', ones: '', dec: '', cent: '' });
+                setFeedback(null);
+            };
+ 
+            useEffect(() => {
+                generateProblem();
+            }, [difficulty]);
+ 
+            const val1 = problem.num1;
+            const val2Raw = problem.num2;
+            const op = problem.operator;
+            const actualVal2Effect = op === '+' ? val2Raw : -val2Raw;
+            const correctSimplifiedOp = actualVal2Effect >= 0 ? '+' : '-';
+            const trueResult = parseFloat((val1 + actualVal2Effect).toFixed(2));
+            const absResult = Math.abs(trueResult);
+            const largerAbs = Math.max(Math.abs(val1), Math.abs(actualVal2Effect));
+            const smallerAbs = Math.min(Math.abs(val1), Math.abs(actualVal2Effect));
+            const sameSign = (val1 >= 0 && actualVal2Effect >= 0) || (val1 < 0 && actualVal2Effect < 0);
+            const correctCalcMode = sameSign ? '+' : '-';
+ 
+            const getNumColor = (val) => val < 0 ? 'text-blue-600' : (val > 0 ? 'text-red-600' : 'text-slate-800');
+            const getSvgColor = (val) => val < 0 ? '#2563eb' : (val > 0 ? '#dc2626' : '#1e293b');
+            const fmt = (n) => String(n).replace('.', ',');
+            const fmtAbs = (n) => String(Math.abs(n)).replace('.', ',');
+ 
+            const svgHeight = 450;
+            const getY = (val) => {
+                const min = -zoomRange;
+                const max = zoomRange;
+                const percent = (val - min) / (max - min);
+                return svgHeight - (percent * (svgHeight - 60) + 30);
+            };
+ 
+            const zoomIn = (e) => {
+                e.preventDefault();
+                setZoomRange(prev => Math.max(10, prev - 10));
+            };
+            
+            const zoomOut = (e) => {
+                e.preventDefault();
+                setZoomRange(prev => Math.min(200, prev + 10));
+            };
+ 
+            const checkSimplifiedOp = (choice) => {
+                if (choice === correctSimplifiedOp) {
+                    setSelectedSimplifiedOp(choice);
+                    setStep(1);
+                    setFeedback(null);
+                } else setFeedback({ type: 'error', msg: 'Achte auf die Klammerregeln: Gleiche Zeichen werden plus, ungleiche minus.' });
+            };
+ 
+            const checkSign = (sign) => {
+                const correctSign = trueResult >= 0 ? '+' : '-';
+                if (sign === correctSign) {
+                    setSelectedSign(sign);
+                    setStep(2);
+                    setFeedback(null);
+                } else setFeedback({ type: 'error', msg: 'Das Vorzeichen bestimmt die Zahl mit dem größeren Betrag (weiter von 0 entfernt).' });
+            };
+ 
+            const checkCalcMode = (mode) => {
+                if (mode === correctCalcMode) {
+                    setSelectedCalcMode(mode);
+                    setStep(3);
+                    setFeedback(null);
+                } else setFeedback({ type: 'error', msg: 'Gleiche Vorzeichen -> Addieren. Ungleiche Vorzeichen -> Subtrahieren.' });
+            };
+ 
+            const checkCalculation = () => {
+                const inputVal = parseFloat(`${inputDigits.hundreds || 0}${inputDigits.tens || 0}${inputDigits.ones || 0}.${inputDigits.dec || 0}${inputDigits.cent || 0}`);
+                
+                if (Math.abs(inputVal - absResult) < 0.01) {
+                    setStep(4);
+                    setFeedback(null);
+                } else {
+                    const newErrorCount = errorCount + 1;
+                    setErrorCount(newErrorCount);
+                    
+                    if (newErrorCount >= 2) {
+                        // Automatische Lösung anzeigen
+                        const sol = splitNum(absResult);
+                        setInputDigits(sol);
+                        setStep(4);
+                        setFeedback({
+                            type: 'hint',
+                            msg: `Die richtige Lösung wurde eingetragen. Erklärung: Da die Vorzeichen ${sameSign ? 'gleich' : 'verschieden'} waren, mussten die Beträge ${sameSign ? 'addiert' : 'subtrahiert'} werden.`
+                        });
+                    } else {
+                        setFeedback({ type: 'error', msg: 'Das Ergebnis der Rechnung ist noch nicht ganz richtig. Versuche es noch einmal!' });
+                    }
+                }
+            };
+ 
+            const nTop = splitNum(largerAbs), nBottom = splitNum(smallerAbs), nRes = splitNum(absResult);
+ 
+            return (
+                <div className="max-w-5xl w-full bg-white rounded-2xl shadow-2xl border flex flex-col md:flex-row overflow-hidden min-h-[600px]">
+                    <div className="flex-1 p-6 md:p-8 overflow-y-auto">
+                        <div className="flex justify-between items-center mb-6 border-b pb-4">
+                            <h1 className="text-xl font-bold text-slate-800 flex items-center gap-2">
+                                <Icon name="calculator" className="text-blue-600 w-6 h-6" /> Rationale Zahlen Profi
+                            </h1>
+                            <div className="flex gap-2">
+                                <button onClick={() => setDifficulty('integers')} className={`px-3 py-1 rounded-full text-xs font-bold transition-all ${difficulty === 'integers' ? 'bg-blue-600 text-white shadow-md' : 'bg-slate-200 text-slate-600'}`}>Ganze Zahlen</button>
+                                <button onClick={() => setDifficulty('decimals')} className={`px-3 py-1 rounded-full text-xs font-bold transition-all ${difficulty === 'decimals' ? 'bg-blue-600 text-white shadow-md' : 'bg-slate-200 text-slate-600'}`}>Dezimalzahlen</button>
+                                <button onClick={generateProblem} className="p-2 text-blue-600 hover:bg-blue-50 rounded-full transition-colors"><Icon name="refresh-cw" className="w-5 h-5"/></button>
+                            </div>
+                        </div>
+ 
+                        <div className="relative text-center mb-8">
+                            <div className="font-mono text-2xl md:text-4xl font-bold bg-slate-50 p-4 rounded-xl border border-dashed mx-auto max-w-lg">
+                                <span className={getNumColor(val1)}>{fmt(val1)}</span> {op} (<span className={getNumColor(val2Raw)}>{val2Raw < 0 ? fmt(val2Raw) : `+${fmt(val2Raw)}`}</span>) = ?
+                            </div>
+                        </div>
+ 
+                        <div className="space-y-4">
+                            {/* Schritt 1 */}
+                            <div className={`p-4 rounded-xl border-2 transition-all ${step === 0 ? 'border-blue-500 bg-blue-50 shadow-md' : 'bg-white'}`}>
+                                <div className="font-bold flex items-center gap-2 mb-3 text-slate-700">
+                                    <Icon name={step > 0 ? "check-circle" : "circle"} className={step > 0 ? "text-green-500" : "text-blue-500"} />
+                                    1. Klammer vereinfachen
+                                </div>
+                                {step === 0 ? (
+                                    <div className="flex gap-2">
+                                        <button onClick={() => checkSimplifiedOp('+')} className="flex-1 py-3 border-2 rounded-xl text-xl font-bold hover:bg-white hover:border-blue-400 transition-all shadow-sm">+</button>
+                                        <button onClick={() => checkSimplifiedOp('-')} className="flex-1 py-3 border-2 rounded-xl text-xl font-bold hover:bg-white hover:border-blue-400 transition-all shadow-sm">−</button>
+                                    </div>
+                                ) : <div className="text-center font-mono text-xl py-1">{fmt(val1)} <span className="font-bold text-blue-600 px-2">{selectedSimplifiedOp}</span> {fmtAbs(val2Raw)}</div>}
+                            </div>
+ 
+                            {/* Schritt 2 */}
+                            {step >= 1 && (
+                                <div className={`p-4 rounded-xl border-2 transition-all ${step === 1 ? 'border-blue-500 bg-blue-50 shadow-md' : 'bg-white'}`}>
+                                    <div className="font-bold mb-3 flex items-center gap-2 text-slate-700">
+                                        <Icon name={step > 1 ? "check-circle" : "circle"} className={step > 1 ? "text-green-500" : "text-blue-500"} />
+                                        2. Welches Vorzeichen hat das Ergebnis?
+                                    </div>
+                                    {step === 1 ? (
+                                        <div className="flex gap-2">
+                                            <button onClick={() => checkSign('+')} className="flex-1 py-3 border-2 rounded-xl text-xl font-bold text-red-600 hover:bg-white hover:border-red-400 shadow-sm">+</button>
+                                            <button onClick={() => checkSign('-')} className="flex-1 py-3 border-2 rounded-xl text-xl font-bold text-blue-600 hover:bg-white hover:border-blue-400 shadow-sm">−</button>
+                                        </div>
+                                    ) : <div className="text-center text-lg font-bold py-1">Das Ergebnis wird <span className={selectedSign === '+' ? 'text-red-600' : 'text-blue-600'}>{selectedSign === '+' ? 'positiv (+)' : 'negativ (-)'}</span></div>}
+                                </div>
+                            )}
+ 
+                            {/* Schritt 3 */}
+                            {step >= 2 && (
+                                <div className={`p-4 rounded-xl border-2 transition-all ${step === 2 ? 'border-blue-500 bg-blue-50 shadow-md' : 'bg-white'}`}>
+                                    <div className="font-bold mb-3 text-slate-700">3. Wie rechnest du die Beträge?</div>
+                                    {step === 2 ? (
+                                        <div className="flex flex-col sm:flex-row gap-2">
+                                            <button onClick={() => checkCalcMode('+')} className="flex-1 py-2 border-2 rounded-xl font-bold hover:bg-white hover:border-blue-400 shadow-sm">Addieren (+)</button>
+                                            <button onClick={() => checkCalcMode('-')} className="flex-1 py-2 border-2 rounded-xl font-bold hover:bg-white hover:border-blue-400 shadow-sm">Subtrahieren (−)</button>
+                                        </div>
+                                    ) : <div className="text-center font-bold py-1 text-slate-600 italic">Rechnung: {selectedCalcMode === '+' ? 'Betrag 1 + Betrag 2' : 'Größerer Betrag - Kleinerer Betrag'}</div>}
+                                </div>
+                            )}
+ 
+                            {/* Schritt 4 */}
+                            {step >= 3 && (
+                                <div className={`p-4 rounded-xl border-2 transition-all ${step === 3 ? 'border-blue-500 bg-blue-50 shadow-md' : 'bg-white'}`}>
+                                    <div className="font-bold mb-3 text-slate-700 text-center">4. Ergebnis berechnen (ohne Vorzeichen)</div>
+                                    <div className="flex justify-center overflow-x-auto py-2">
+                                        <div className={`grid grid-cols-7 gap-1 font-mono text-xl bg-white p-3 rounded-lg shadow-inner text-center items-center ${errorCount === 1 ? 'shake' : ''}`}>
+                                            <div></div><div>{nTop.hundreds}</div><div>{nTop.tens}</div><div>{nTop.ones}</div><div>,</div><div>{nTop.dec}</div><div>{nRes.cent !== '0' || difficulty==='decimals' ? nTop.cent : ''}</div>
+                                            <div className="text-slate-400">{selectedCalcMode === '+' ? '+' : '−'}</div><div>{nBottom.hundreds}</div><div>{nBottom.tens}</div><div>{nBottom.ones}</div><div>,</div><div>{nBottom.dec}</div><div>{nRes.cent !== '0' || difficulty==='decimals' ? nBottom.cent : ''}</div>
+                                            <div className="col-span-7 border-b-2 border-slate-800 my-1"></div>
+                                            <div></div>
+                                            {step === 3 ? (
+                                                <>
+                                                    <input type="text" className="w-8 h-10 border-2 rounded text-center focus:border-blue-500 outline-none" value={inputDigits.hundreds} maxLength="1" onChange={(e) => setInputDigits(p => ({...p, hundreds: e.target.value}))} />
+                                                    <input type="text" className="w-8 h-10 border-2 rounded text-center focus:border-blue-500 outline-none" value={inputDigits.tens} maxLength="1" onChange={(e) => setInputDigits(p => ({...p, tens: e.target.value}))} />
+                                                    <input type="text" className="w-8 h-10 border-2 rounded text-center focus:border-blue-500 outline-none" value={inputDigits.ones} maxLength="1" onChange={(e) => setInputDigits(p => ({...p, ones: e.target.value}))} />
+                                                    <div className="font-bold">,</div>
+                                                    <input type="text" className="w-8 h-10 border-2 rounded text-center focus:border-blue-500 outline-none" value={inputDigits.dec} maxLength="1" onChange={(e) => setInputDigits(p => ({...p, dec: e.target.value}))} />
+                                                    <input type="text" className="w-8 h-10 border-2 rounded text-center focus:border-blue-500 outline-none" value={inputDigits.cent} maxLength="1" onChange={(e) => setInputDigits(p => ({...p, cent: e.target.value}))} />
+                                                </>
+                                            ) : (
+                                                <><div>{nRes.hundreds}</div><div>{nRes.tens}</div><div>{nRes.ones}</div><div className="font-bold">,</div><div>{nRes.dec}</div><div>{nRes.cent}</div></>
+                                            )}
+                                        </div>
+                                    </div>
+                                    {step === 3 && (
+                                        <button onClick={checkCalculation} className="mt-4 w-full py-3 bg-blue-600 text-white rounded-xl font-bold shadow-lg hover:bg-blue-700 transition-colors">
+                                            Prüfen {errorCount > 0 ? `(Versuch 2/2)` : ''}
+                                        </button>
+                                    )}
+                                </div>
+                            )}
+ 
+                            {/* Abschluss */}
+                            {step === 4 && (
+                                <div className={`p-6 rounded-2xl border-4 text-center shadow-xl animate-in fade-in zoom-in duration-300 ${trueResult >= 0 ? 'bg-red-50 border-red-200' : 'bg-blue-50 border-blue-200'}`}>
+                                    <div className="text-xs font-bold uppercase opacity-50 mb-1">Endergebnis</div>
+                                    <div className={`text-5xl font-mono font-bold ${getNumColor(trueResult)}`}>{fmt(trueResult)}</div>
+                                    <button onClick={generateProblem} className="mt-4 px-8 py-2 bg-slate-800 text-white rounded-lg font-bold hover:bg-slate-700 shadow-md">Nächste Aufgabe</button>
+                                </div>
+                            )}
+                        </div>
+ 
+                        {feedback && (
+                            <div className={`mt-4 p-4 rounded-xl text-center font-bold border flex items-start gap-3 ${feedback.type === 'error' ? 'bg-red-100 text-red-700 border-red-200' : 'bg-amber-50 text-amber-800 border-amber-200 shadow-sm'}`}>
+                                <Icon name={feedback.type === 'error' ? "alert-circle" : "info"} className="shrink-0 mt-0.5" />
+                                <div className="text-sm">{feedback.msg}</div>
+                            </div>
+                        )}
+                    </div>
+ 
+                    {/* Thermometer Sidebar */}
+                    <div className="w-full md:w-72 bg-slate-50 border-l p-6 flex flex-col items-center shrink-0">
+                        <div className="flex justify-between w-full items-center mb-6 px-2">
+                            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest">Thermometer</h3>
+                            <span className="text-[10px] text-slate-400 font-mono">Bereich: {zoomRange}</span>
+                        </div>
+                        
+                        <div className="relative flex items-center justify-center w-full gap-4">
+                            <div className="relative h-[450px] w-12 flex justify-center">
+                                <div className="absolute top-0 bottom-0 w-8 bg-slate-200 rounded-full border shadow-inner"></div>
+                                <svg width="80" height={svgHeight} className="relative z-10 overflow-visible">
+                                    {(() => {
+                                        const ticks = [];
+                                        const stepSize = zoomRange <= 20 ? 5 : (zoomRange <= 60 ? 10 : (zoomRange <= 120 ? 20 : 50));
+                                        for(let v = 0; v <= zoomRange; v += stepSize) ticks.push(v);
+                                        for(let v = -stepSize; v >= -zoomRange; v -= stepSize) ticks.push(v);
+                                        
+                                        return ticks.map(v => (
+                                            <g key={v}>
+                                                <line x1="15" y1={getY(v)} x2="35" y2={getY(v)} stroke={v === 0 ? "#1e293b" : "#94a3b8"} strokeWidth={v === 0 ? "2" : "1"} />
+                                                <text x="40" y={getY(v) + 4} className={`text-[10px] font-bold ${v === 0 ? 'fill-slate-800' : 'fill-slate-400'}`}>{v}</text>
+                                            </g>
+                                        ));
+                                    })()}
+                                    
+                                    <circle cx="25" cy={getY(val1)} r="6" fill={getSvgColor(val1)} stroke="white" strokeWidth="2" />
+                                    {step >= 1 && (
+                                        <g>
+                                            <line x1="25" y1={getY(val1)} x2="25" y2={getY(trueResult)}
+                                                stroke={actualVal2Effect > 0 ? "#ef4444" : "#3b82f6"}
+                                                strokeWidth="3" strokeDasharray="4,2" />
+                                            <path d={`M 21 ${getY(trueResult) + (actualVal2Effect > 0 ? 6 : -6)} L 25 ${getY(trueResult)} L 29 ${getY(trueResult) + (actualVal2Effect > 0 ? 6 : -6)}`}
+                                                fill="none" stroke={actualVal2Effect > 0 ? "#ef4444" : "#3b82f6"} strokeWidth="2" />
+                                        </g>
+                                    )}
+                                    {step === 4 && (
+                                        <circle cx="25" cy={getY(trueResult)} r="8" fill={getSvgColor(trueResult)} stroke="white" strokeWidth="3" className="drop-shadow-md" />
+                                    )}
+                                </svg>
+                            </div>
+ 
+                            <div className="flex flex-col gap-3">
+                                <button onMouseDown={zoomIn} className="p-3 bg-white border-2 border-slate-200 rounded-xl shadow-sm hover:border-blue-500 hover:text-blue-600 transition-all active:scale-95" title="Vergrößern"><Icon name="zoom-in" className="w-6 h-6" /></button>
+                                <button onMouseDown={zoomOut} className="p-3 bg-white border-2 border-slate-200 rounded-xl shadow-sm hover:border-blue-500 hover:text-blue-600 transition-all active:scale-95" title="Verkleinern"><Icon name="zoom-out" className="w-6 h-6" /></button>
+                            </div>
+                        </div>
+ 
+                        <div className="mt-8 text-[11px] text-slate-400 text-center italic bg-white p-3 rounded-xl border border-slate-100 w-full shadow-sm">
+                            <div className="flex justify-between items-center mb-1"><span className="text-red-500 font-bold">Oben:</span><span>Warm (+)</span></div>
+                            <div className="flex justify-between items-center"><span className="text-blue-500 font-bold">Unten:</span><span>Kalt (−)</span></div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+ 
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<RationalNumberTrainer />);
+    </script>
+</body>
+</html>
